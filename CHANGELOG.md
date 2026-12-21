@@ -5,9 +5,14 @@ Versioning: see [policies/release.md](policies/release.md).
 
 ## [Unreleased]
 
+## [0.1.0a5] — 2026-12-21
+
 ### Added
 - `osel import lm-eval SAMPLES.jsonl` and `osel.import_lm_eval(...)`: turn an lm-evaluation-harness `--log_samples` file into an osel run, using lm-eval's own per-sample scores (no re-scoring), so two lm-eval runs can be compared with osel's paired statistics. Dataset identity comes from lm-eval's `doc_hash`/`target_hash`, not the prompt (#80).
 - `osel check --require-ci --p-adjust holm` optionally corrects for multiple metrics and reports missing p-values (#77).
+
+### Docs
+- New page **Leaderboard ties**: for 27 public benchmarks, which models are statistically tied with #1 (14 of 27 have at least one), from `research/leaderboard-audit/tied_groups.py` (#107).
 
 ## [0.1.0a4] — 2026-12-20
 
