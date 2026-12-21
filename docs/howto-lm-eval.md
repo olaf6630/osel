@@ -49,6 +49,60 @@ interval and McNemar test, and shows how many questions flipped in each directio
 `osel check --baseline a.json --current b.json --require-ci --paired-method auto` fails the build
 only when a drop is larger than the noise (see [CI integration](ci-integration.md)).
 
+## 4. Fail CI on a regression (GitHub Actions)
+
+You can run the full loop without a GPU using the toy fixtures under `tests/fixtures/lm_eval/`:
+
+```yaml
+name: lm-eval regression check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install osel
+      - name: Import baseline and candidate lm-eval logs
+        run: |
+          osel import lm-eval tests/fixtures/lm_eval/samples_toy_baseline.jsonl --metric acc -o base.json
+          osel import lm-eval tests/fixtures/lm_eval/samples_toy_current.jsonl --metric acc -o cand.json
+      - name: Check for regression with paired CI
+        run: |
+          osel check --baseline base.json --current cand.json --require-ci --paired-method auto
+```
+
+To use real runs in your own repo, replace the fixture paths with your `samples_<task>_*.jsonl` files
+(for example, download the baseline artifact from your default branch or commit `base.json`, and
+import the candidate log produced by `lm_eval --log_samples`).
+
+Because the toy fixtures have only 3 examples (`acc` `0.6667` vs `1.0000`), the paired 95% interval
+includes zero (`[-0.2905, 0.7923]` for `base -> cand` and `[-0.7923, 0.2905]` for `cand -> base`):
+
+- With `--require-ci --paired-method auto`, `osel check` prints `DEGRADED (CI includes 0)` and exits
+  `0` when the drop is within sampling uncertainty (too few questions to confirm a regression).
+- Without `--require-ci`, dropping the threshold (for example
+  `osel check --baseline cand.json --current base.json --max-drop acc=0.05 --paired-method auto`)
+  exits `1` immediately:
+
+```text
+CHECK FAILED: 1 regression(s)
+  - acc: mean degraded by 0.333333 (allowed 0.05)
+```
+
+In a real benchmark with enough paired examples, `--require-ci --paired-method auto` exits `1` only
+when the upper bound of the paired 95% CI falls below zero (or below `-max-drop`). See
+[CI integration](ci-integration.md) for all exit codes (`0` pass, `1` regression, `2` invalid input,
+`3` internal error).
+
 ## How the runs are matched
 
 Each lm-eval sample becomes one osel example whose ID is its `doc_id`. The dataset identity is
