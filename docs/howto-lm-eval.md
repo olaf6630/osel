@@ -70,7 +70,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install osel
+      - run: python -m pip install "osel==0.1.0a6" # osel import lm-eval requires 0.1.0a5 or later
       - name: Import baseline and candidate lm-eval logs
         run: |
           osel import lm-eval tests/fixtures/lm_eval/samples_toy_baseline.jsonl --metric acc -o base.json
@@ -87,8 +87,10 @@ import the candidate log produced by `lm_eval --log_samples`).
 Because the toy fixtures have only 3 examples (`acc` `0.6667` vs `1.0000`), the paired 95% interval
 includes zero (`[-0.2905, 0.7923]` for `base -> cand` and `[-0.7923, 0.2905]` for `cand -> base`):
 
-- With `--require-ci --paired-method auto`, `osel check` prints `DEGRADED (CI includes 0)` and exits
-  `0` when the drop is within sampling uncertainty (too few questions to confirm a regression).
+- The workflow compares `base -> cand`, which prints `IMPROVED (CI includes 0)` and exits `0`. With
+  the two files swapped (`cand -> base`), `--require-ci --paired-method auto` prints
+  `DEGRADED (CI includes 0)` and still exits `0`, because the drop is within sampling uncertainty
+  (too few questions to confirm a regression).
 - Without `--require-ci`, dropping the threshold (for example
   `osel check --baseline cand.json --current base.json --max-drop acc=0.05 --paired-method auto`)
   exits `1` immediately:
@@ -98,10 +100,13 @@ CHECK FAILED: 1 regression(s)
   - acc: mean degraded by 0.333333 (allowed 0.05)
 ```
 
-In a real benchmark with enough paired examples, `--require-ci --paired-method auto` exits `1` only
-when the upper bound of the paired 95% CI falls below zero (or below `-max-drop`). See
-[CI integration](ci-integration.md) for all exit codes (`0` pass, `1` regression, `2` invalid input,
-`3` internal error).
+In a real benchmark with enough paired examples, `--require-ci --paired-method auto` reports a score
+drop as a regression (exit `1`) when **both** hold: the mean drop is larger than the allowed drop
+(`--max-drop`), **and** the paired 95% CI excludes zero. For example, a drop of `0.06` with interval
+`[-0.088, -0.038]` and `--max-drop acc=0.05` fails as a regression. The interval is not compared
+directly against `--max-drop`. `osel check` also exits `1` if more examples fail than in the
+baseline, or if a metric is missing. See [CI integration](ci-integration.md) for all exit codes
+(`0` pass, `1` regression, `2` invalid input, `3` internal error).
 
 ## How the runs are matched
 
